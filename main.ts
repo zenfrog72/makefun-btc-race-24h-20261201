@@ -180,10 +180,11 @@ function decide(state: BarsState, symbol: string, qtyDivisor: number, j: number)
   if (qty > 0n && c > peakClose) peakClose = c;
 
   // Bounce episodes (downtrend counter-trades) run their own exit ladder.
+  // The ladder sells half at +50 bps, then exits at +65 bps or locks in the gain if it fades to +15 bps.
   if (bounce !== null) {
     bounce.age++;
-    const bg = gain;
-    if (bg <= -49 || bounce.age >= (bounce.probe ? 20 : 40)) {
+    const bounceGain = gain;
+    if (bounceGain <= -49 || bounce.age >= (bounce.probe ? 20 : 40)) {
       bounce = null;
       coolUntil = j + 8;
       return qty > 0n ? [sellOrder(symbol, qty)] : [];
@@ -192,14 +193,14 @@ function decide(state: BarsState, symbol: string, qtyDivisor: number, j: number)
       bounce.probe = false;
       bounce.size = 470;
     }
-    if (bounce.stage === 0 && bg >= 50) {
+    if (bounce.stage === 0 && bounceGain >= 50) {
       bounce.stage = 1;
       let q = qty / 2n;
       if (state.value(symbol, q) < 100_000_000n) q = qty;
       return [sellOrder(symbol, q)];
     }
-    if (bounce.stage === 1 && (bg >= 65 || bg <= 15)) {
-      if (bounce.probe && bg >= 65 && mom10 >= 15 && regime !== 'down') {
+    if (bounce.stage === 1 && (bounceGain >= 65 || bounceGain <= 15)) {
+      if (bounce.probe && bounceGain >= 65 && mom10 >= 15 && regime !== 'down') {
         bounce = null;
         entryMode = 'pull';
         return [];
@@ -207,12 +208,12 @@ function decide(state: BarsState, symbol: string, qtyDivisor: number, j: number)
       bounce = null;
       return qty > 0n ? [sellOrder(symbol, qty)] : [];
     }
-    if (regime === 'up' && bg >= 10) {
+    if (regime === 'up' && bounceGain >= 10) {
       bounce = null;
       entryMode = 'pull';
       return [];
     }
-    if (bounce.stage === 0 && bounce.age >= 1 && bg > -15) {
+    if (bounce.stage === 0 && bounce.age >= 1 && bounceGain > -15) {
       const rem = bounce.size - costUsdc;
       if (rem >= 100) {
         const amt = Math.min(Math.max(tranche, 100), rem, cashUsdc);
